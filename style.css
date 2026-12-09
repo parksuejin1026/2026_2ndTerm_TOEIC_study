@@ -2,3 +2,4 @@
 .resume-panel{border:1px solid var(--line);background:#e8f3e0;border-radius:12px;padding:18px 22px;margin:10px 0 22px}.resume-panel h2{margin:0 0 8px;font-size:18px}.resume-panel p{font-size:13px;color:var(--muted)}#resume-list{display:flex;flex-wrap:wrap;gap:10px}.option-meanings{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}.option-meanings ol{margin:8px 0;padding-left:24px}.option-meanings li{padding:4px 0;overflow-wrap:anywhere}#options button{overflow-wrap:anywhere}
 
 #answer-guide{font-size:13px;color:var(--muted);margin:0 0 14px}#sentence .blank{white-space:nowrap;padding:0 5px}
+.final-exam{background:#e8f3e0;border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:18px}.final-exam h2{margin:0 0 8px}.final-exam p{margin:0;color:var(--muted);font-size:13px}.final-exam .actions{margin:14px 0 0}

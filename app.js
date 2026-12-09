@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), QUESTIONS=window.QUESTIONS, KEY='toeic-midterm-v1';
+const FINAL_QUESTIONS=QUESTIONS.filter(q=>q.week>=9&&q.week<=14);
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state={version:1,items:{},exams:[],sessions:{}},session=null,position=0,noteId=null,timer=null,storageAvailable=true;
 try{const saved=localStorage.getItem(KEY);if(saved){const parsed=JSON.parse(saved);if(parsed.version===1&&parsed.items&&Array.isArray(parsed.exams))state=parsed;}}catch{storageAvailable=false;}
@@ -50,12 +51,12 @@ function dashboard(){
   b.onclick=()=>start(active,`${week}주차 학습`,false);$('weeks').append(b);
  }
 }
-function optionsFor(q){
+function optionsFor(q,scope=QUESTIONS){
  const normalize=s=>s.toLowerCase().trim();
  const seen=new Set([normalize(q.answer)]),pool=[];
  const targets=q.targets||[q];
  // Replace a whole teaching expression, preserving the number/order of blanks.
- const candidates=shuffle(QUESTIONS.filter(x=>x.week===q.week&&x.lesson===q.lesson)).concat(shuffle(QUESTIONS));
+ const candidates=shuffle(scope.filter(x=>x.week===q.week&&x.lesson===q.lesson)).concat(shuffle(scope));
  for(const source of candidates){
   for(const replacement of source.targets||[source]){
    for(const [i,target] of targets.entries()){
@@ -70,15 +71,16 @@ function optionsFor(q){
  }
  return shuffle([{answer:q.answer,meaning:q.meaning},...pool]);
 }
-function start(pool,title,mock){
+function start(pool,title,mock,optionScope=QUESTIONS){
  if(resume(title))return;
  if(!pool.length){toast('학습할 문제가 없습니다. 암기 완료 관리에서 문제를 해제할 수 있습니다.');return;}
  if(mock&&pool.length<35){toast(`모의고사를 시작하려면 예문이 35개 이상 필요합니다. 현재 ${pool.length}개입니다.`);return;}
  // Avoid asking multiple blanks from the same sentence within a mock exam.
  let selected=shuffle(pool);
  if(mock){const sentences=new Set();selected=selected.filter(q=>{if(sentences.has(q.sentence))return false;sentences.add(q.sentence);return true;});if(selected.length<35){toast('서로 다른 예문이 35개 이상 있어야 모의고사를 시작할 수 있습니다.');return;}selected=selected.slice(0,35);}
- session={title,mock,questions:selected,answers:{},options:{},started:Date.now(),deadline:mock?Date.now()+50*60*1000:null,finished:false};
- selected.forEach(q=>session.options[q.id]=optionsFor(q));position=0;state.activeSession=title;save();show('study');render();
+ const started=Date.now();
+ session={title,mock,questions:selected,answers:{},options:{},started,deadline:mock?started+50*60*1000:null,finished:false};
+ selected.forEach(q=>session.options[q.id]=optionsFor(q,optionScope));position=0;state.activeSession=title;save();show('study');render();
  clearInterval(timer);if(mock){tick();timer=setInterval(tick,1000);}else $('timer').textContent='';
  $('study').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -114,6 +116,9 @@ $('next').onclick=()=>{if(position===session.questions.length-1)finish();else{po
 $('prev').onclick=()=>{if(position>0){position--;save();render();}};
 $('exit').onclick=()=>{clearInterval(timer);state.activeSession=null;save();show('home');dashboard();};
 $('mock').onclick=()=>start(QUESTIONS,'35문항 모의고사',true);
+$('final-mock').onclick=()=>start(FINAL_QUESTIONS,'기말고사 35문항 모의고사',true,FINAL_QUESTIONS);
+$('final-all').textContent=`전체 ${FINAL_QUESTIONS.length}문항 풀기`;
+$('final-all').onclick=()=>start(FINAL_QUESTIONS,'기말고사 전체 문항 풀이',false,FINAL_QUESTIONS);
 $('retry').onclick=()=>start(QUESTIONS.filter(q=>record(q.id).wrong&&!record(q.id).mastered),'오답만 다시 풀기',false);
 $('memorize').onchange=e=>{update(session.questions[position].id,{mastered:e.target.checked});dashboard();};
 $('note').onclick=()=>{const q=session.questions[position];noteId=q.id;$('note-context').textContent=`${q.week}주차 ${q.lesson}교시 · ${q.page}쪽 / ${blankSentence(q)}`;$('note-text').value=record(q.id).note||'';$('note-status').textContent='입력할 때 자동 저장됩니다.';$('note-dialog').showModal();};

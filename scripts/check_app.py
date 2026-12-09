@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 import pymupdf
 
 questions = json.loads((ROOT / 'questions.json').read_text(encoding='utf-8'))
+final_questions = [q for q in questions if 9 <= q['week'] <= 14]
 expected_counts = {2: 35, 3: 69, 4: 28, 5: 40, 6: 33, 7: 31,
                    9: 29, 10: 32, 11: 26, 12: 27, 13: 30, 14: 29}
 assert len({q['id'] for q in questions}) == len(questions)
@@ -32,7 +33,7 @@ for expression in ['kept … from', 'prevent … from', 'inform … of', 'notify
 normalize = lambda text: re.sub(r'\s+', ' ', text).strip()
 for week in range(9, 15):
     assert {q['lesson'] for q in questions if q['week'] == week} == {1, 2}
-for filename in {q['file'] for q in questions if q['week'] >= 9}:
+for filename in {q['file'] for q in final_questions}:
     with pymupdf.open(ROOT / filename) as document:
         for q in (q for q in questions if q['file'] == filename):
             source = normalize(document[q['page'] - 1].get_text())
@@ -66,6 +67,12 @@ with sync_playwright() as p:
     # Every example has four combinations with the same number of blank slots.
     assert page.evaluate("""QUESTIONS.every(q=>{
       const options=optionsFor(q);
+      return options.length===4 && new Set(options.map(o=>o.answer)).size===4 &&
+        options.filter(o=>o.answer===q.answer).length===1 &&
+        options.every(o=>o.answer.split(' … ').length===q.blanks.length);
+    })""")
+    assert page.evaluate("""FINAL_QUESTIONS.every(q=>{
+      const options=optionsFor(q, FINAL_QUESTIONS);
       return options.length===4 && new Set(options.map(o=>o.answer)).size===4 &&
         options.filter(o=>o.answer===q.answer).length===1 &&
         options.every(o=>o.answer.split(' … ').length===q.blanks.length);
@@ -204,6 +211,30 @@ with sync_playwright() as p:
     page.evaluate('finish()')
     page.locator('#result-retry').click()
     assert page.evaluate('!session.mock && session.questions.length===35')
+    # Both final modes can run even when every question is mastered.
+    page.locator('#exit').click()
+    page.locator('#final-mock').click()
+    exam_ids = page.evaluate('session.questions.map(q=>q.id)')
+    final_ids = {q['id'] for q in final_questions}
+    assert len(exam_ids) == len(set(exam_ids)) == 35 and set(exam_ids) <= final_ids
+    assert page.evaluate('session.mock && session.deadline - session.started === 50*60*1000')
+    page.locator('#next').click()
+    page.locator('#exit').click()
+    page.locator('#final-all').click()
+    all_ids = page.evaluate('session.questions.map(q=>q.id)')
+    assert len(all_ids) == len(final_ids) and set(all_ids) == final_ids
+    assert page.locator('#timer').inner_text() == ''
+    page.locator('#options button').first.click()
+    page.locator('#next').click()
+    page.reload()
+    assert page.locator('#position').inner_text() == f'2 / {len(final_ids)}'
+    assert page.evaluate('session.questions.map(q=>q.id)') == all_ids
+    page.locator('#exit').click()
+    page.locator('#final-mock').click()
+    assert page.locator('#position').inner_text() == '2 / 35'
+    assert page.evaluate('session.questions.map(q=>q.id)') == exam_ids
+    page.locator('#exit').click()
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     assert not errors, errors
     browser.close()
 print(f'PASS: {len(questions)} questions; grouped blanks, option meanings, notes, resume, legacy records, and mock expiry.')
