@@ -235,6 +235,24 @@ with sync_playwright() as p:
     assert page.evaluate('session.questions.map(q=>q.id)') == exam_ids
     page.locator('#exit').click()
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    # A retry left over from week 14 must not replace a new result's mistakes.
+    page.evaluate("""() => {
+      const old = QUESTIONS.find(q=>q.week===14);
+      const current = QUESTIONS.find(q=>q.week===9);
+      start([old], '이번 오답 다시 풀기', false);
+      state.items[current.id] = {...record(current.id), mastered:false};
+      start([current], '9주차 학습', false);
+      finish();
+    }""")
+    page.locator('#result-retry').click()
+    assert page.evaluate('session.questions.length===1 && session.questions[0].week===9')
+    page.locator('#exit').click()
+    page.locator('#final-all').click()
+    final_missed = set(page.evaluate('session.questions.filter(q=>!session.answers[q.id]?.correct).map(q=>q.id)'))
+    page.evaluate('finish()')
+    page.locator('#result-retry').click()
+    assert final_missed <= final_ids
+    assert set(page.evaluate('session.questions.map(q=>q.id)')) == final_missed
     assert not errors, errors
     browser.close()
 print(f'PASS: {len(questions)} questions; grouped blanks, option meanings, notes, resume, legacy records, and mock expiry.')

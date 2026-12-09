@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id), QUESTIONS=window.QUESTIONS, KEY='toeic-midterm-v1';
 const FINAL_QUESTIONS=QUESTIONS.filter(q=>q.week>=9&&q.week<=14);
+const FINAL_MOCK_TITLE='기말고사 35문항 모의고사';
+const FINAL_ALL_TITLE='기말고사 전체 문항 풀이';
+const FINAL_RETRY_TITLE='기말고사 오답 다시 풀기';
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state={version:1,items:{},exams:[],sessions:{}},session=null,position=0,noteId=null,timer=null,storageAvailable=true;
 try{const saved=localStorage.getItem(KEY);if(saved){const parsed=JSON.parse(saved);if(parsed.version===1&&parsed.items&&Array.isArray(parsed.exams))state=parsed;}}catch{storageAvailable=false;}
@@ -71,8 +74,8 @@ function optionsFor(q,scope=QUESTIONS){
  }
  return shuffle([{answer:q.answer,meaning:q.meaning},...pool]);
 }
-function start(pool,title,mock,optionScope=QUESTIONS){
- if(resume(title))return;
+function start(pool,title,mock,optionScope=QUESTIONS,resumeExisting=true){
+ if(resumeExisting&&resume(title))return;
  if(!pool.length){toast('학습할 문제가 없습니다. 암기 완료 관리에서 문제를 해제할 수 있습니다.');return;}
  if(mock&&pool.length<35){toast(`모의고사를 시작하려면 예문이 35개 이상 필요합니다. 현재 ${pool.length}개입니다.`);return;}
  // Avoid asking multiple blanks from the same sentence within a mock exam.
@@ -107,18 +110,22 @@ function finish(){
  if(!session||session.finished)return;session.finished=true;clearInterval(timer);delete state.sessions[session.title];state.activeSession=null;save();
  const answered=Object.keys(session.answers).length,correct=Object.values(session.answers).filter(a=>a.correct).length,total=session.questions.length;
  const wrong=session.questions.filter(q=>!session.answers[q.id]?.correct);
+ const finalExam=[FINAL_MOCK_TITLE,FINAL_ALL_TITLE,FINAL_RETRY_TITLE].includes(session.title);
+ const retryPool=session.mock||finalExam?wrong:wrong.filter(q=>!record(q.id).mastered);
  for(const q of wrong)if(!session.answers[q.id])update(q.id,{wrong:true});
  if(session.mock){state.exams.unshift({date:new Date().toISOString(),correct,total,answered,seconds:Math.round((Date.now()-session.started)/1000)});state.exams=state.exams.slice(0,100);save();}
  show('result');dashboard();$('result').innerHTML=`<div class="result-card"><p class="eyebrow">${session.mock?'MOCK EXAM':'STUDY'} COMPLETE</p><h2>${escapeHTML(session.title)} 결과</h2><div class="score">${correct}<small> / ${total}</small></div><p>정답률 ${Math.round(correct/total*100)}% · 오답 ${answered-correct}개 · 미응답 ${total-answered}개</p><button id="result-retry" class="primary">이번 오답·미응답 다시 풀기</button><button id="result-home">학습 목록으로</button><div class="result-list">${wrong.map(q=>`<p>${q.week}주차 ${q.lesson}교시 ${q.page}쪽 · ${escapeHTML(q.sentence)}<br><b>${escapeHTML(q.answer)}</b></p>`).join('')}</div></div>`;
- $('result-retry').onclick=()=>start(session.mock?wrong:wrong.filter(q=>!record(q.id).mastered),'이번 오답 다시 풀기',false);$('result-home').onclick=()=>show('home');$('result').scrollIntoView({behavior:'smooth'});
+ $('result-retry').hidden=!retryPool.length;
+ $('result-retry').onclick=()=>start(retryPool,finalExam?FINAL_RETRY_TITLE:'이번 오답 다시 풀기',false,finalExam?FINAL_QUESTIONS:QUESTIONS,false);
+ $('result-home').onclick=()=>show('home');$('result').scrollIntoView({behavior:'smooth'});
 }
 $('next').onclick=()=>{if(position===session.questions.length-1)finish();else{position++;save();render();}};
 $('prev').onclick=()=>{if(position>0){position--;save();render();}};
 $('exit').onclick=()=>{clearInterval(timer);state.activeSession=null;save();show('home');dashboard();};
 $('mock').onclick=()=>start(QUESTIONS,'35문항 모의고사',true);
-$('final-mock').onclick=()=>start(FINAL_QUESTIONS,'기말고사 35문항 모의고사',true,FINAL_QUESTIONS);
+$('final-mock').onclick=()=>start(FINAL_QUESTIONS,FINAL_MOCK_TITLE,true,FINAL_QUESTIONS);
 $('final-all').textContent=`전체 ${FINAL_QUESTIONS.length}문항 풀기`;
-$('final-all').onclick=()=>start(FINAL_QUESTIONS,'기말고사 전체 문항 풀이',false,FINAL_QUESTIONS);
+$('final-all').onclick=()=>start(FINAL_QUESTIONS,FINAL_ALL_TITLE,false,FINAL_QUESTIONS);
 $('retry').onclick=()=>start(QUESTIONS.filter(q=>record(q.id).wrong&&!record(q.id).mastered),'오답만 다시 풀기',false);
 $('memorize').onchange=e=>{update(session.questions[position].id,{mastered:e.target.checked});dashboard();};
 $('note').onclick=()=>{const q=session.questions[position];noteId=q.id;$('note-context').textContent=`${q.week}주차 ${q.lesson}교시 · ${q.page}쪽 / ${blankSentence(q)}`;$('note-text').value=record(q.id).note||'';$('note-status').textContent='입력할 때 자동 저장됩니다.';$('note-dialog').showModal();};
